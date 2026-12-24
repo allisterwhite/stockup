@@ -492,7 +492,7 @@ function hideSplash(){
   const sp=document.getElementById('splash');sp.classList.add('hide');
   setTimeout(()=>{
     sp.style.display='none';
-    if(myName)showTerminal();else showSetup();
+    if(myName&&!_mustJoin)showTerminal();else showSetup();
   },450);
 }
 function showSetup(){
@@ -527,8 +527,9 @@ function pickColor(i){
 function registerAndStart(){
   myName=document.getElementById('nameInput').value.trim()||'Player';
   saveProfile();
+  _joined=true;_mustJoin=false;if(phase==='kicked')setPhase('waiting');
   showTerminal();
-  publishRegister();
+  publishRegister(true);
 }
 function showTerminal(){
   document.getElementById('setupScreen').classList.remove('active');
@@ -1005,6 +1006,7 @@ function initAbly(){
     _ch.subscribe('state-sync',msg=>{
       const d=msg.data;
       if(d.targetId!==_tid)return;
+      _joined=true;
       stocks=d.stocks;if(d.seasonCash)SEASON_CASH=d.seasonCash;if(d.timerSec)timerSec=d.timerSec;
       if(d.stockColors)STOCK_COLORS=d.stockColors;
       if(d.stockHeat)_termStockHeat=d.stockHeat;
@@ -1024,9 +1026,12 @@ function initAbly(){
       handleSlideChange(msg.data);
     });
 
+    _ch.subscribe('who',()=>{if(myName&&phase!=='kicked'&&!_mustJoin)publishRegister();});
     // teacher removed this device from the game
     _ch.subscribe('player-kick',msg=>{
       if(msg.data.id!==_tid)return;
+      _joined=false;
+      if(msg.data.reason==='gone'){_mustJoin=true;showSetup();return;}
       _kickReason=msg.data.reason||'';_kickMax=msg.data.max||40;
       setPhase('kicked');
     });
@@ -1165,9 +1170,10 @@ function phaseRankView(){
   return div;
 }
 
-function publishRegister(){
+let _mustJoin=false,_joined=false; // true once the student tapped JOIN or the big screen said we are in
+function publishRegister(fresh){
   if(!_ablyReady||!_ch)return;
-  _ch.publish('player-register',{id:_tid,name:myName,colorIdx:myColorIdx});
+  _ch.publish('player-register',{id:_tid,name:myName,colorIdx:myColorIdx,fresh:fresh===true?1:0,auto:_joined?0:1});
 }
 function publishAnswer(choice,text){
   if(!_ablyReady||!_ch)return;

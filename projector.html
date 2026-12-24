@@ -1480,6 +1480,10 @@ function renderPlayerDropdown(){
     :'<div class="pd-empty">No players connected.</div>';
   dd.innerHTML=`<div class="pd-title">Manage Players (${playerOrder.length})</div>${rows}`;
 }
+const _suGone={}; // removed tablets, until the student taps JOIN again
+// two students with the same name → "Kotomi" and "Kotomi 2"
+function freeName(n,id){const k=s=>String(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase(),used=playerOrder.filter(x=>x!==id&&players[x]).map(x=>k(players[x].name));
+  let r=String(n||'Player'),i=2;while(used.includes(k(r)))r=String(n||'Player')+' '+(i++);return r;}
 function removePlayer(tid){
   const p=players[tid];
   if(!p)return;
@@ -1491,7 +1495,7 @@ function removePlayer(tid){
   roundSafe=roundSafe.filter(id=>id!==tid);
   // tell that device to bounce back to the join screen — the Ably key alone
   // can't stop it rejoining, so this is a "drop from this game" not a true ban
-  if(_ch)_ch.publish('player-kick',{id:tid});
+  _suGone[tid]=1;if(_ch)_ch.publish('player-kick',{id:tid});
   renderConnectedPlayers();
   // removing a stalled/disconnected player can be exactly what was blocking
   // auto-advance, so re-check it the same way a fresh answer/invest would
@@ -2459,7 +2463,7 @@ function initAbly(){
     ably.connection.on('connected',()=>{
       document.getElementById('connStatus').textContent='● Connected';
       document.getElementById('connStatus').style.color='var(--green)';
-      broadcastSettings();
+      broadcastSettings();_ch.publish('who',{}); // a reloaded big screen: every tablet that is in says so again
     });
     ably.connection.on('disconnected',()=>{
       document.getElementById('connStatus').textContent='○ Disconnected';
@@ -2477,6 +2481,10 @@ function initAbly(){
     _ch.subscribe('player-register',msg=>{
       const d=msg.data;
       const isNew=!players[d.id];
+      // a removed tablet stays out, and a page that was only opened (saved name, nobody tapped JOIN) doesn't join by itself
+      if(d.fresh)delete _suGone[d.id];
+      else if(isNew&&(d.auto||_suGone[d.id])){_ch.publish('player-kick',{id:d.id,reason:'gone'});return;}
+      d.name=freeName(d.name,d.id);
       if(isNew&&playerOrder.length>=MAX_PLAYERS){
         // Full: turn the newcomer away. Never drop someone already playing.
         if(_ch)_ch.publish('player-kick',{id:d.id,reason:'full',max:MAX_PLAYERS});
